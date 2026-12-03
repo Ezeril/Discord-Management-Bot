@@ -11,12 +11,113 @@ const {
   escapeMarkdown,
 } = require('discord.js');
 
+const config = require('../config');
 const embed = require('./embed');
 
 const FILE = path.join(__dirname, '../data/giveaways.json');
 const BUTTON_ID = 'giveaway_join';
 const locks = new Set();
 const initializedClients = new WeakSet();
+
+const UNITS = {
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+const TIME_STYLES = ['t', 'T', 'd', 'D', 'f', 'F', 'R'];
+const BUTTON_STYLES = ['Primary', 'Secondary', 'Success', 'Danger'];
+
+const text = (value, fallback) => (typeof value === 'string' ? value : fallback);
+const ids = value => (Array.isArray(value) ? value.map(String).filter(id => /^\d{17,20}$/.test(id)) : []);
+const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+const int = (value, fallback, min = 1) =>
+  Number.isSafeInteger(value) && value >= min ? value : fallback;
+
+function toMs(value) {
+  if (Number.isSafeInteger(value) && value > 0) return value;
+
+  const match = /^([1-9]\d*)(s|m|h|d)$/i.exec(String(value ?? '').trim());
+  if (!match) return null;
+
+  const ms = Number(match[1]) * UNITS[match[2].toLowerCase()];
+  return Number.isSafeInteger(ms) ? ms : null;
+}
+
+const g = config.giveaways ?? {};
+
+const minDuration = toMs(g.minDuration) ?? 10_000;
+const maxDuration = Math.max(toMs(g.maxDuration) ?? 30 * UNITS.d, minDuration);
+const maxWinners = int(g.maxWinners, 20);
+
+const settings = Object.freeze({
+  colors: {
+    active:    embed.toColor(g.colors?.active,    '#5865F2'),
+    ended:     embed.toColor(g.colors?.ended,     '#57F287'),
+    cancelled: embed.toColor(g.colors?.cancelled, '#ED4245'),
+  },
+
+  button: {
+    emoji:          text(g.button?.emoji, '🎉'),
+    label:          text(g.button?.label, 'Participer / Se retirer') || 'Participer',
+    labelEnded:     text(g.button?.labelEnded, 'Giveaway terminé') || 'Terminé',
+    labelCancelled: text(g.button?.labelCancelled, 'Giveaway annulé') || 'Annulé',
+    style:          ButtonStyle[oneOf(g.button?.style, BUTTON_STYLES, 'Primary')],
+  },
+
+  embed: {
+    titleActive:      text(g.embed?.titleActive, '🎉 Giveaway'),
+    titleEnded:       text(g.embed?.titleEnded, '🎉 Giveaway terminé'),
+    titleReroll:      text(g.embed?.titleReroll, '🔄 Giveaway — nouveau tirage'),
+    titleCancelled:   text(g.embed?.titleCancelled, '🚫 Giveaway annulé'),
+    description:      text(
+      g.embed?.description,
+      'Lot : **{prize}**\nOrganisateur : {host}\nNombre de gagnants : {winnerCount}\n' +
+      'Participants : {entries}\nFin : {timeLeft} — {endDate}'
+    ),
+    descriptionEnded: text(
+      g.embed?.descriptionEnded,
+      'Lot : **{prize}**\nOrganisateur : {host}\nNombre de gagnants : {winnerCount}\n' +
+      'Participants : {entries}\nFin prévue : {endDate}'
+    ),
+    winnersLine:      text(g.embed?.winnersLine, 'Gagnant(s) : {winners}'),
+    noWinnerLine:     text(g.embed?.noWinnerLine, 'Aucun participant éligible : aucun gagnant.'),
+    cancelledLine:    text(g.embed?.cancelledLine, 'Ce concours a été annulé.'),
+    footer:           text(g.embed?.footer, 'ID du giveaway : {id}'),
+    thumbnail:        text(g.embed?.thumbnail, ''),
+    image:            text(g.embed?.image, ''),
+  },
+
+  time: {
+    remainingFormat: oneOf(g.time?.remainingFormat, TIME_STYLES, 'R'),
+    endDateFormat:   oneOf(g.time?.endDateFormat, TIME_STYLES, 'f'),
+  },
+
+  messages: {
+    win:           text(g.messages?.win, '🎉 Félicitations {winner} ! Tu remportes **{prize}** ! ({link})'),
+    reroll:        text(g.messages?.reroll, '🔄 Nouveau tirage ! Félicitations {winner}, tu remportes **{prize}** ! ({link})'),
+    noWinner:      text(g.messages?.noWinner, '😢 Personne n\'a participé au giveaway **{prize}** : aucun gagnant. ({link})'),
+    dm:            text(g.messages?.dm, '🎉 Bravo {winner} ! Tu as gagné **{prize}** sur **{server}** !\n{link}'),
+    joined:        text(g.messages?.joined, '🎉 Ta participation a été enregistrée !'),
+    left:          text(g.messages?.left, '✅ Ta participation a été retirée.'),
+    missingRole:   text(g.messages?.missingRole, '❌ Il te faut le(s) rôle(s) {roles} pour participer.'),
+    forbiddenRole: text(g.messages?.forbiddenRole, '❌ Les membres ayant le rôle {roles} ne peuvent pas participer.'),
+  },
+
+  maxWinners,
+  defaultWinners:    Math.min(int(g.defaultWinners, 1), maxWinners),
+  minDuration,
+  maxDuration,
+  hostRoleIds:       ids(g.hostRoleIds),
+  requiredRoleIds:   ids(g.requiredRoleIds),
+  requiredRolesMode: oneOf(g.requiredRolesMode, ['any', 'all'], 'any'),
+  forbiddenRoleIds:  ids(g.forbiddenRoleIds),
+  defaultChannelId:  ids([g.defaultChannelId])[0] ?? '',
+  pingRoleId:        ids([g.pingRoleId])[0] ?? '',
+  pingMessage:       text(g.pingMessage, '{role} Nouveau giveaway !'),
+  dmWinners:         typeof g.dmWinners === 'boolean' ? g.dmWinners : true,
+});
 
 let records = {};
 
@@ -74,21 +175,24 @@ async function exclusive(id, callback) {
   }
 }
 
+function humanDuration(ms) {
+  const names = { d: 'jour', h: 'heure', m: 'minute', s: 'seconde' };
+
+  for (const unit of ['d', 'h', 'm', 's']) {
+    if (ms % UNITS[unit] === 0) {
+      const count = ms / UNITS[unit];
+      return `${count} ${names[unit]}${count > 1 ? 's' : ''}`;
+    }
+  }
+
+  return `${Math.round(ms / 1000)} secondes`;
+}
+
 function parseDuration(value) {
-  const match = /^([1-9]\d*)(s|m|h|d)$/i.exec(value || '');
-  if (!match) return null;
+  const duration = toMs(value);
 
-  const units = {
-    s: 1000,
-    m: 60_000,
-    h: 3_600_000,
-    d: 86_400_000,
-  };
-
-  const duration = Number(match[1]) * units[match[2].toLowerCase()];
-
-  if (!Number.isSafeInteger(duration)) return null;
-  if (duration < 10_000 || duration > 30 * units.d) return null;
+  if (!duration) return null;
+  if (duration < settings.minDuration || duration > settings.maxDuration) return null;
 
   return duration;
 }
@@ -105,95 +209,150 @@ function parseMessageId(value, guildId) {
   return match[3];
 }
 
-function payload(giveaway) {
+const truncate = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
+const isUrl = value => /^https?:\/\/\S+$/i.test(value);
+const mentions = list => list.map(id => `<@${id}>`).join(', ');
+const roleMentions = list => list.map(id => `<@&${id}>`).join(', ');
+
+function link(giveaway) {
+  return `https://discord.com/channels/${giveaway.guildId}/${giveaway.channelId}/${giveaway.messageId}`;
+}
+
+function canHost(member) {
+  if (!member) return false;
+  if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
+
+  if (settings.hostRoleIds.length) {
+    return settings.hostRoleIds.some(id => member.roles.cache.has(id));
+  }
+
+  return member.permissions.has(PermissionFlagsBits.ManageMessages);
+}
+
+function hostError() {
+  return settings.hostRoleIds.length
+    ? `Il te faut l'un de ces rôles pour gérer les giveaways : ${roleMentions(settings.hostRoleIds)}.`
+    : 'Tu dois avoir la permission Gérer les messages.';
+}
+
+function participationError(member) {
+  const has = id => member.roles.cache.has(id);
+  const required = settings.requiredRoleIds;
+  const forbidden = settings.forbiddenRoleIds.filter(has);
+
+  if (forbidden.length) {
+    return embed.format(settings.messages.forbiddenRole, { roles: roleMentions(forbidden) });
+  }
+
+  if (required.length) {
+    const ok = settings.requiredRolesMode === 'all'
+      ? required.every(has)
+      : required.some(has);
+
+    if (!ok) {
+      return embed.format(settings.messages.missingRole, { roles: roleMentions(required) });
+    }
+  }
+
+  return null;
+}
+
+function payload(client, giveaway, { ping = false } = {}) {
   const active = giveaway.status === 'active';
   const cancelled = giveaway.status === 'cancelled';
   const winners = giveaway.winners || [];
   const timestamp = Math.floor(giveaway.endsAt / 1000);
+  const e = settings.embed;
 
-  let title = '🎉 Giveaway';
-  let color = 0x5865f2;
-  let result = '';
+  const vars = {
+    prize:       escapeMarkdown(giveaway.prize),
+    host:        `<@${giveaway.hostId}>`,
+    winnerCount: giveaway.winnerCount,
+    entries:     giveaway.participants.length,
+    timeLeft:    `<t:${timestamp}:${settings.time.remainingFormat}>`,
+    endDate:     `<t:${timestamp}:${settings.time.endDateFormat}>`,
+    id:          giveaway.messageId ?? '—',
+    winners:     mentions(winners),
+  };
+
+  let title = e.titleActive;
+  let color = settings.colors.active;
+  let description = embed.format(e.description, vars);
 
   if (cancelled) {
-    title = '🚫 Giveaway annulé';
-    color = 0xed4245;
-    result = '\n\nCe concours a été annulé.';
+    title = e.titleCancelled;
+    color = settings.colors.cancelled;
+    description = [embed.format(e.descriptionEnded, vars), embed.format(e.cancelledLine, vars)]
+      .filter(Boolean).join('\n\n');
   } else if (!active) {
-    title = giveaway.rerolls
-      ? '🔄 Giveaway — nouveau tirage'
-      : '🎉 Giveaway terminé';
-
-    color = 0x57f287;
-
-    result = winners.length
-      ? `\n\nGagnant(s) : ${winners.map(id => `<@${id}>`).join(', ')}`
-      : '\n\nAucun participant éligible : aucun gagnant.';
+    title = giveaway.rerolls ? e.titleReroll : e.titleEnded;
+    color = settings.colors.ended;
+    description = [
+      embed.format(e.descriptionEnded, vars),
+      embed.format(winners.length ? e.winnersLine : e.noWinnerLine, vars),
+    ].filter(Boolean).join('\n\n');
   }
 
   const giveawayEmbed = new EmbedBuilder()
     .setColor(color)
-    .setTitle(title)
-    .setDescription(
-      `Lot : ${escapeMarkdown(giveaway.prize)}\n` +
-      `Organisateur : <@${giveaway.hostId}>\n` +
-      `Nombre de gagnants prévu : ${giveaway.winnerCount}\n` +
-      `Participations enregistrées : ${giveaway.participants.length}\n` +
-      (
-        active
-          ? `Fin : <t:${timestamp}:R> — <t:${timestamp}:f>`
-          : `Fin prévue : <t:${timestamp}:f>`
-      ) +
-      result
-    )
-    .setFooter({
-      text: giveaway.messageId
-        ? `ID du giveaway : ${giveaway.messageId}`
-        : 'Clique sur le bouton pour participer.',
-    })
     .setTimestamp();
 
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(BUTTON_ID)
-      .setLabel(
-        active
-          ? 'Participer / Se retirer'
-          : cancelled
-            ? 'Giveaway annulé'
-            : 'Giveaway terminé'
-      )
-      .setEmoji('🎉')
-      .setStyle(active ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setDisabled(!active)
-  );
+  if (title) giveawayEmbed.setTitle(truncate(embed.format(title, vars), 256));
+  giveawayEmbed.setDescription(truncate(description || '\u200b', 4096));
 
-  const content = !active && !cancelled && winners.length
-    ? `🎉 Félicitations ${winners.map(id => `<@${id}>`).join(', ')} !`
+  const footer = embed.format(e.footer, vars);
+  if (footer) giveawayEmbed.setFooter({ text: truncate(footer, 2048) });
+
+  const thumbnail = e.thumbnail === 'bot'
+    ? client?.user?.displayAvatarURL()
+    : e.thumbnail === 'host'
+      ? giveaway.hostAvatar
+      : e.thumbnail;
+
+  if (thumbnail && isUrl(thumbnail)) giveawayEmbed.setThumbnail(thumbnail);
+  if (e.image && isUrl(e.image)) giveawayEmbed.setImage(e.image);
+
+  const b = settings.button;
+  const button = new ButtonBuilder()
+    .setCustomId(BUTTON_ID)
+    .setLabel(truncate(active ? b.label : cancelled ? b.labelCancelled : b.labelEnded, 80))
+    .setStyle(active ? b.style : ButtonStyle.Secondary)
+    .setDisabled(!active);
+
+  if (b.emoji) button.setEmoji(b.emoji);
+
+  const pingRoleId = giveaway.pingRoleId;
+  const content = active && pingRoleId
+    ? truncate(embed.format(settings.pingMessage, { role: `<@&${pingRoleId}>` }), 2000)
     : '';
 
   return {
     content,
     embeds: [giveawayEmbed],
-    components: [row],
+    components: [new ActionRowBuilder().addComponents(button)],
     allowedMentions: {
       parse: [],
-      users: !active && !cancelled ? winners : [],
+      roles: ping && pingRoleId ? [pingRoleId] : [],
     },
   };
 }
 
-async function updateMessage(client, giveaway) {
+async function fetchChannel(client, giveaway) {
   const channel = await client.channels.fetch(giveaway.channelId);
 
   if (!channel?.isTextBased() || !channel.messages) {
     throw new Error('Le salon du giveaway est introuvable ou inaccessible.');
   }
 
+  return channel;
+}
+
+async function updateMessage(client, giveaway) {
+  const channel = await fetchChannel(client, giveaway);
   const message = await channel.messages.fetch(giveaway.messageId);
 
-  await message.edit(payload(giveaway));
-  commit({ ...giveaway, pendingUpdate: false });
+  await message.edit(payload(client, giveaway));
+  return commit({ ...records[giveaway.messageId], pendingUpdate: false });
 }
 
 async function tryUpdate(client, giveaway) {
@@ -204,25 +363,93 @@ async function tryUpdate(client, giveaway) {
     console.error(`[GIVEAWAY UPDATE ${giveaway.messageId}]`, error);
 
     if ([10003, 10008].includes(Number(error.code))) {
-      commit({ ...giveaway, pendingUpdate: false });
+      commit({ ...records[giveaway.messageId], pendingUpdate: false });
     }
 
     return false;
   }
 }
 
+async function announce(client, giveaway) {
+  const winners = giveaway.winners || [];
+  const vars = {
+    winner: mentions(winners),
+    winners: mentions(winners),
+    prize: escapeMarkdown(giveaway.prize),
+    host: `<@${giveaway.hostId}>`,
+    link: link(giveaway),
+  };
+
+  const template = !winners.length
+    ? settings.messages.noWinner
+    : giveaway.rerolls
+      ? settings.messages.reroll
+      : settings.messages.win;
+
+  if (template) {
+    try {
+      const channel = await fetchChannel(client, giveaway);
+
+      await channel.send({
+        content: truncate(embed.format(template, vars), 2000),
+        reply: { messageReference: giveaway.messageId, failIfNotExists: false },
+        allowedMentions: { parse: [], users: winners, repliedUser: false },
+      });
+    } catch (error) {
+      if (![10003, 10008, 50001, 50013].includes(Number(error.code))) throw error;
+      console.error(`[GIVEAWAY ANNOUNCE ${giveaway.messageId}]`, error);
+    }
+  }
+
+  if (settings.dmWinners && winners.length) {
+    const guild = client.guilds.cache.get(giveaway.guildId);
+
+    for (const id of winners) {
+      const content = embed.format(settings.messages.dm, {
+        ...vars,
+        winner: `<@${id}>`,
+        server: escapeMarkdown(guild?.name ?? 'le serveur'),
+      });
+
+      if (!content) continue;
+
+      await client.users
+        .send(id, { content: truncate(content, 2000) })
+        .catch(() => {}); // MP fermés : on ignore
+    }
+  }
+
+  commit({ ...records[giveaway.messageId], pendingAnnounce: false });
+}
+
+async function tryAnnounce(client, giveaway) {
+  try {
+    await announce(client, giveaway);
+    return true;
+  } catch (error) {
+    console.error(`[GIVEAWAY ANNOUNCE ${giveaway.messageId}]`, error);
+    return false;
+  }
+}
+
+async function publish(client, giveaway) {
+  const published = await tryUpdate(client, giveaway);
+  if (giveaway.pendingAnnounce) await tryAnnounce(client, giveaway);
+  return published;
+}
+
 async function eligibleParticipants(client, giveaway, excluded = []) {
   const guild = await client.guilds.fetch(giveaway.guildId);
   const excludedIds = new Set(excluded);
 
-  const ids = [...new Set(giveaway.participants)]
+  const candidates = [...new Set(giveaway.participants)]
     .filter(id => !excludedIds.has(id));
 
   const eligible = [];
 
-  for (let i = 0; i < ids.length; i += 5) {
+  for (let i = 0; i < candidates.length; i += 5) {
     const members = await Promise.all(
-      ids.slice(i, i + 5).map(async id => {
+      candidates.slice(i, i + 5).map(async id => {
         try {
           return await guild.members.fetch({
             user: id,
@@ -236,15 +463,17 @@ async function eligibleParticipants(client, giveaway, excluded = []) {
     );
 
     for (const member of members) {
-      if (member && !member.user.bot) eligible.push(member.id);
+      if (member && !member.user.bot && !participationError(member)) {
+        eligible.push(member.id);
+      }
     }
   }
 
   return eligible;
 }
 
-function draw(ids, count) {
-  const pool = [...ids];
+function draw(list, count) {
+  const pool = [...list];
   const winners = [];
 
   while (pool.length && winners.length < count) {
@@ -270,10 +499,28 @@ async function finishUnlocked(client, giveaway) {
     winners,
     winnerHistory: winners,
     pendingUpdate: true,
+    pendingAnnounce: true,
   });
 
-  const published = await tryUpdate(client, updated);
+  const published = await publish(client, updated);
   return { giveaway: updated, published };
+}
+
+async function resolveChannel(message) {
+  if (!settings.defaultChannelId) return message.channel;
+
+  const channel = await message.guild.channels
+    .fetch(settings.defaultChannelId)
+    .catch(() => null);
+
+  if (!channel || channel.guildId !== message.guild.id || !channel.isTextBased()) {
+    throw new Error(
+      'Le salon défini dans config.giveaways.defaultChannelId est introuvable ' +
+      'ou n\'est pas un salon textuel.'
+    );
+  }
+
+  return channel;
 }
 
 async function create(message, duration, winnerCount, prize) {
@@ -281,14 +528,16 @@ async function create(message, duration, winnerCount, prize) {
     throw new Error('Cette commande doit être utilisée sur un serveur.');
   }
 
-  if (!message.member.permissions.has(PermissionFlagsBits.ManageMessages)) {
-    throw new Error('Tu dois avoir la permission Gérer les messages.');
+  if (!canHost(message.member)) {
+    throw new Error(hostError());
   }
+
+  const channel = await resolveChannel(message);
 
   const botMember = message.guild.members.me
     || await message.guild.members.fetchMe();
 
-  const permissions = message.channel.permissionsFor(botMember);
+  const permissions = channel.permissionsFor(botMember);
   const required = [
     PermissionFlagsBits.ViewChannel,
     PermissionFlagsBits.SendMessages,
@@ -298,8 +547,8 @@ async function create(message, duration, winnerCount, prize) {
 
   if (!permissions?.has(required)) {
     throw new Error(
-      'Il me faut les permissions Voir le salon, Envoyer des messages, ' +
-      'Intégrer des liens et Voir les anciens messages.'
+      `Il me faut les permissions Voir le salon, Envoyer des messages, ` +
+      `Intégrer des liens et Voir les anciens messages dans ${channel}.`
     );
   }
 
@@ -308,8 +557,9 @@ async function create(message, duration, winnerCount, prize) {
   const giveaway = {
     messageId: null,
     guildId: message.guild.id,
-    channelId: message.channel.id,
+    channelId: channel.id,
     hostId: message.author.id,
+    hostAvatar: message.author.displayAvatarURL(),
     prize,
     winnerCount,
     endsAt: Date.now() + duration,
@@ -318,10 +568,12 @@ async function create(message, duration, winnerCount, prize) {
     winners: [],
     winnerHistory: [],
     rerolls: 0,
+    pingRoleId: settings.pingRoleId,
     pendingUpdate: true,
+    pendingAnnounce: false,
   };
 
-  const sent = await message.channel.send(payload(giveaway));
+  const sent = await channel.send(payload(message.client, giveaway, { ping: true }));
   giveaway.messageId = sent.id;
 
   try {
@@ -344,9 +596,18 @@ async function handleButton(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
-    if (!interaction.guildId) {
+    if (!interaction.inGuild()) {
       throw new Error('Cette interaction doit être utilisée sur un serveur.');
     }
+
+    if (interaction.user.bot) {
+      throw new Error('Les bots ne peuvent pas participer.');
+    }
+
+    const member = interaction.member?.roles?.cache
+      ? interaction.member
+      : await (interaction.guild ?? await interaction.client.guilds.fetch(interaction.guildId))
+        .members.fetch(interaction.user.id);
 
     await exclusive(interaction.message.id, async () => {
       const giveaway = get(interaction.message.id, interaction.guildId);
@@ -359,11 +620,15 @@ async function handleButton(interaction) {
         throw new Error('Ce giveaway est terminé.');
       }
 
-      if (interaction.user.bot) {
-        throw new Error('Les bots ne peuvent pas participer.');
-      }
-
       const alreadyEntered = giveaway.participants.includes(interaction.user.id);
+
+      if (!alreadyEntered) {
+        const roleError = participationError(member);
+        if (roleError) {
+          await interaction.editReply({ content: roleError, allowedMentions: { parse: [] } });
+          return;
+        }
+      }
 
       const participants = alreadyEntered
         ? giveaway.participants.filter(id => id !== interaction.user.id)
@@ -376,14 +641,14 @@ async function handleButton(interaction) {
       });
 
       await interaction.editReply({
-        content: alreadyEntered
-          ? '✅ Ta participation a été retirée.'
-          : '🎉 Ta participation a été enregistrée !',
+        content: alreadyEntered ? settings.messages.left : settings.messages.joined,
+        allowedMentions: { parse: [] },
       });
     });
   } catch (error) {
     await interaction.editReply({
       content: `❌ ${error.message}`,
+      allowedMentions: { parse: [] },
     });
   }
 
@@ -442,9 +707,10 @@ async function manage(client, id, guildId, action) {
         ],
         rerolls: (giveaway.rerolls || 0) + 1,
         pendingUpdate: true,
+        pendingAnnounce: true,
       });
 
-      const published = await tryUpdate(client, updated);
+      const published = await publish(client, updated);
       return { giveaway: updated, published };
     }
 
@@ -482,7 +748,6 @@ function managementCommand(action) {
     description: definition.description,
     usage: `${definition.name} <ID|lien du message>`,
     category: 'Giveaway',
-    userPerms: [PermissionFlagsBits.ManageMessages],
     botPerms: [
       PermissionFlagsBits.SendMessages,
       PermissionFlagsBits.EmbedLinks,
@@ -494,15 +759,15 @@ function managementCommand(action) {
           throw new Error('Cette commande doit être utilisée sur un serveur.');
         }
 
-        if (!message.member.permissions.has(PermissionFlagsBits.ManageMessages)) {
-          throw new Error('Tu dois avoir la permission Gérer les messages.');
+        if (!canHost(message.member)) {
+          throw new Error(hostError());
         }
 
         const id = parseMessageId(args[0], message.guild.id);
 
         if (!id) {
           throw new Error(
-            `Utilisation : ${definition.name} <ID|lien du message>`
+            `Utilisation : ${config.prefix}${definition.name} <ID|lien du message>`
           );
         }
 
@@ -556,7 +821,10 @@ function init(client) {
         const due = snapshot.status === 'active'
           && snapshot.endsAt <= Date.now();
 
-        if ((!due && !snapshot.pendingUpdate) || locks.has(snapshot.messageId)) {
+        if (
+          (!due && !snapshot.pendingUpdate && !snapshot.pendingAnnounce)
+          || locks.has(snapshot.messageId)
+        ) {
           continue;
         }
 
@@ -569,8 +837,15 @@ function init(client) {
               && current.endsAt <= Date.now()
             ) {
               await finishUnlocked(client, current);
-            } else if (current.pendingUpdate) {
+              return;
+            }
+
+            if (current.pendingUpdate) {
               await tryUpdate(client, current);
+            }
+
+            if (records[snapshot.messageId].pendingAnnounce) {
+              await tryAnnounce(client, records[snapshot.messageId]);
             }
           });
         } catch (error) {
@@ -599,5 +874,9 @@ module.exports = {
   create,
   handleButton,
   parseDuration,
+  humanDuration,
   managementCommand,
+  canHost,
+  hostError,
+  settings,
 };
