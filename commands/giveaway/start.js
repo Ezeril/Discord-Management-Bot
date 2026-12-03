@@ -1,14 +1,16 @@
 const { PermissionFlagsBits } = require('discord.js');
+const config = require('../../config');
 const embed = require('../../utils/embed');
 const giveaways = require('../../utils/giveaways');
+
+const { settings } = giveaways;
 
 module.exports = {
   name: 'gstart',
   aliases: ['giveawaystart'],
-  description: 'Lance un giveaway dans le salon actuel.',
-  usage: 'gstart <durée> <nombre de gagnants> <lot>',
+  description: 'Lance un giveaway (dans le salon actuel ou le salon par défaut de config.js).',
+  usage: 'gstart <durée> [nombre de gagnants] <lot>',
   category: 'Giveaway',
-  userPerms: [PermissionFlagsBits.ManageMessages],
   botPerms: [
     PermissionFlagsBits.ViewChannel,
     PermissionFlagsBits.SendMessages,
@@ -18,26 +20,34 @@ module.exports = {
 
   async execute(message, args) {
     try {
+      if (!giveaways.canHost(message.member)) {
+        throw new Error(giveaways.hostError());
+      }
+
+      const min = giveaways.humanDuration(settings.minDuration);
+      const max = giveaways.humanDuration(settings.maxDuration);
       const duration = giveaways.parseDuration(args[0]);
 
       if (!duration) {
         throw new Error(
-          'Durée invalide : utilise s, m, h ou d, entre 10 secondes et 30 jours.\n' +
-          'Exemple : gstart 1h 1 Nitro Discord'
+          `Durée invalide : utilise s, m, h ou d, entre ${min} et ${max}.\n` +
+          `Exemple : ${config.prefix}gstart 1h ${settings.defaultWinners} Nitro Discord`
         );
       }
 
-      if (!/^[1-9]\d*$/.test(args[1] || '')) {
-        throw new Error('Indique un nombre entier de gagnants entre 1 et 20.');
+      let winnerCount = settings.defaultWinners;
+      let prizeStart = 1;
+
+      if (/^\d+$/.test(args[1] || '') && args.length > 2) {
+        winnerCount = Number(args[1]);
+        prizeStart = 2;
       }
 
-      const winnerCount = Number(args[1]);
-
-      if (winnerCount > 20) {
-        throw new Error('Tu peux choisir entre 1 et 20 gagnants.');
+      if (!Number.isSafeInteger(winnerCount) || winnerCount < 1 || winnerCount > settings.maxWinners) {
+        throw new Error(`Tu peux choisir entre 1 et ${settings.maxWinners} gagnant(s).`);
       }
 
-      const prize = args.slice(2).join(' ').trim();
+      const prize = args.slice(prizeStart).join(' ').trim();
 
       if (!prize || prize.length > 500) {
         throw new Error('Indique un lot contenant entre 1 et 500 caractères.');
