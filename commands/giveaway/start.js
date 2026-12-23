@@ -3,12 +3,10 @@ const config = require('../../config');
 const embed = require('../../utils/embed');
 const giveaways = require('../../utils/giveaways');
 
-const { settings } = giveaways;
-
 module.exports = {
   name: 'gstart',
   aliases: ['giveawaystart'],
-  description: 'Lance un giveaway (dans le salon actuel ou le salon par défaut de config.js).',
+  description: 'Lance un giveaway (dans le salon actuel ou le salon par défaut défini avec +gconfig).',
   usage: 'gstart <durée> [nombre de gagnants] <lot>',
   category: 'Giveaway',
   botPerms: [
@@ -21,12 +19,14 @@ module.exports = {
   async execute(message, args) {
     try {
       if (!giveaways.canHost(message.member)) {
-        throw new Error(giveaways.hostError());
+        throw new Error(giveaways.hostError(message.guild.id));
       }
+
+      const settings = giveaways.getSettings(message.guild.id);
 
       const min = giveaways.humanDuration(settings.minDuration);
       const max = giveaways.humanDuration(settings.maxDuration);
-      const duration = giveaways.parseDuration(args[0]);
+      const duration = giveaways.parseDuration(args[0], message.guild.id);
 
       if (!duration) {
         throw new Error(
