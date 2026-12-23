@@ -4,7 +4,7 @@
 
 Un bot Discord de gestion open source, en français : modération, tickets, anti-raid, giveaways et commandes fun.
 
-Personnalisation centralisée dans `config.js`, avec un système de giveaways persistant.
+Personnalisation centralisée dans `config.js`, et giveaways réglables directement sur Discord avec `+gconfig`.
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018.17-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![discord.js](https://img.shields.io/badge/discord.js-v14-5865F2?logo=discord&logoColor=white)](https://discord.js.org)
@@ -31,16 +31,17 @@ Personnalisation centralisée dans `config.js`, avec un système de giveaways pe
 |---|---|
 | 🛡️ Modération | Ban, kick, mute, mute temporaire, avertissements persistants, purge, gestion des pseudos, logs de modération |
 | 🎫 Tickets | Panel à bouton, formulaire, validation par le staff optionnelle, prise en charge, ajout/retrait de membres |
-| 🎉 Giveaways | Participation par bouton, plusieurs gagnants, fin automatique, nouveau tirage, annulation et reprise après redémarrage |
+| 🎉 Giveaways | Participation par bouton, plusieurs gagnants, fin automatique, nouveau tirage, annulation, rôles requis ou interdits, annonce et MP aux gagnants, reprise après redémarrage |
 | 🚨 Anti-raid | Détection d'arrivées massives, lockdown automatique avec restauration exacte des permissions, filtre de comptes récents |
 | 🤖 Anti-spam | Détection des messages identiques et des mass-mentions, timeout automatique, staff exempté |
 | 👑 Administration | Lock/unlock, slowmode, gestion des rôles, sondages, constructeur d'embed interactif, blacklist du bot |
 | 🎮 Fun | 8ball, compatibilité amoureuse, affiche WANTED, pierre-feuille-ciseaux, blagues |
-| 🎨 Personnalisation | Couleurs des embeds standards, nom du bot, footer, emojis, statut rotatif et textes des tickets dans `config.js` |
+| 🎨 Personnalisation | Couleurs des embeds standards, nom du bot, footer, emojis, statut rotatif, textes des tickets et des giveaways dans `config.js` |
+| ⚙️ Réglages par commande | `+gconfig` modifie l'apparence, les messages, les règles et les rôles des giveaways sans toucher à `config.js` ni redémarrer |
 | 💾 Persistance | Données JSON sur disque, dont participants, dates de fin et résultats des giveaways |
 | 📖 Aide dynamique | Menu `+help` généré automatiquement depuis les commandes chargées |
 
-> ℹ️ Les messages de concours ont leur propre présentation dans `utils/giveaways.js`. Leurs couleurs, textes et boutons ne sont pas actuellement configurables depuis `config.js`.
+> ℹ️ Les couleurs, textes, boutons, images et règles des giveaways se règlent dans le bloc `giveaways` de `config.js`, ou directement sur Discord avec `+gconfig`. Voir [Personnaliser les giveaways](#-personnaliser-les-giveaways).
 
 ---
 
@@ -123,7 +124,9 @@ Il reprend les concours sauvegardés après la connexion du bot, sans avoir beso
 
 La configuration générale se trouve dans [`config.js`](config.js), entièrement commenté. Redémarre le bot après chaque modification.
 
-La durée, le nombre de gagnants et le lot d'un giveaway sont définis directement lors de sa création.
+Les giveaways peuvent aussi être réglés sur Discord avec `+gconfig`, sans redémarrage. Ces réglages remplacent les valeurs du bloc `giveaways` de `config.js`, qui servent de valeurs par défaut.
+
+La durée, le nombre de gagnants et le lot d'un giveaway sont définis lors de sa création.
 
 ### 🎨 Changer les couleurs des embeds
 
@@ -149,7 +152,7 @@ colors: {
 }
 ```
 
-> ℹ️ Ces options s'appliquent aux embeds utilisant `utils/embed.js`. Pour modifier la présentation du message d'un giveaway, consulte la fonction `payload()` dans `utils/giveaways.js`.
+> ℹ️ Ces options s'appliquent aux embeds utilisant `utils/embed.js`. Les couleurs des giveaways se règlent à part, dans `giveaways.colors` ou avec `+gconfig`.
 
 ### 🏷️ Changer le nom du bot dans les embeds
 
@@ -203,6 +206,7 @@ Types : `Playing`, `Watching`, `Listening`.
 | Modération | `moderation.*` | Raison par défaut, MP aux sanctionnés, délai de suppression du purge |
 | Anti-raid | `antiRaid.*` | Seuils, fenêtres, durées et sanctions |
 | Tickets | `tickets.*` | Validation, salon des demandes, rôles staff, catégorie, textes du panel et du formulaire |
+| Giveaways | `giveaways.*` | Couleurs, bouton, textes de l'embed, messages, gagnants, durées, rôles, salon, mention, MP : valeurs par défaut de `+gconfig` |
 | Commandes | `disabledCommands` | Désactive des commandes précises, par exemple `['wanted', 'say']` ; `about` ne peut pas être désactivée |
 | Commandes | `disabledCategories` | Désactive une catégorie entière, par exemple `['Fun']` ou `['Giveaway']` |
 
@@ -298,22 +302,31 @@ Les tableaux ci-dessous affichent les commandes sans préfixe.
 
 | Commande | Alias | Permission requise | Description |
 |---|---|---|---|
-| `gstart <durée> <gagnants> <lot>` | `giveawaystart` | Gérer les messages | Lance un giveaway dans le salon actuel |
-| `gend <ID ou lien du message>` | `giveawayend` | Gérer les messages | Termine un giveaway en cours et tire les gagnants |
-| `greroll <ID ou lien du message>` | `giveawayreroll` | Gérer les messages | Tire de nouveaux gagnants pour un giveaway terminé |
-| `gcancel <ID ou lien du message>` | `giveawaycancel` | Gérer les messages | Annule un giveaway en cours sans tirer de gagnants |
+| `gstart <durée> [gagnants] <lot>` | `giveawaystart` | Organisateur¹ | Lance un giveaway dans le salon actuel ou le salon par défaut |
+| `gend <ID ou lien du message>` | `giveawayend` | Organisateur¹ | Termine un giveaway en cours et tire les gagnants |
+| `greroll <ID ou lien du message>` | `giveawayreroll` | Organisateur¹ | Tire de nouveaux gagnants pour un giveaway terminé |
+| `gcancel <ID ou lien du message>` | `giveawaycancel` | Organisateur¹ | Annule un giveaway en cours sans tirer de gagnants |
+| `gconfig [option \| set \| reset \| apercu]` | `giveawayconfig`, `gsettings` | Gérer le serveur | Configure les giveaways sans modifier `config.js` |
+
+¹ Par défaut : permission Gérer les messages. Si des rôles organisateurs sont définis (`+gconfig set organisateurs` ou `giveaways.hostRoleIds`), seuls ces rôles et les administrateurs peuvent gérer les giveaways.
 
 Exemples :
 
 ```text
-+gstart 10m 1 Nitro Discord
++gstart 10m Nitro Discord
 +gstart 2h 3 Carte cadeau de 10 €
 +gstart 7d 2 Accès VIP
 
 +gend 1234567890123456789
 +greroll 1234567890123456789
 +gcancel 1234567890123456789
+
++gconfig
++gconfig set titre 🎁 Grand concours
++gconfig apercu
 ```
+
+Sans nombre de gagnants, `+gstart` utilise le nombre par défaut (1, modifiable). Si le lot commence par un nombre, précise le nombre de gagnants : `+gstart 1h 1 100 Robux`.
 
 Les commandes de gestion acceptent aussi le lien du message original :
 
@@ -388,7 +401,9 @@ Exécute la commande dans le salon où le giveaway doit être publié :
 +gstart 1h 2 Nitro Discord
 ```
 
-Le bot publie un message contenant :
+Si un salon par défaut est défini (`+gconfig set salon #giveaways`), le concours y est publié quel que soit le salon où la commande est tapée. Si un rôle à mentionner est défini (`+gconfig set role-ping @Giveaways`), il est mentionné à l'annonce.
+
+Par défaut, le bot publie un message contenant :
 
 - Le lot.
 - L'organisateur.
@@ -398,14 +413,16 @@ Le bot publie un message contenant :
 - Un bouton `Participer / Se retirer`.
 - L'ID du message, une fois sa présentation actualisée.
 
+Titre, description, couleurs, bouton, footer, image et format des dates sont personnalisables.
+
 ### Paramètres acceptés
 
-| Paramètre | Limite |
-|---|---|
-| Durée | Entre 10 secondes et 30 jours |
-| Format de durée | Un entier positif suivi de `s`, `m`, `h` ou `d` |
-| Nombre de gagnants | Entre 1 et 20 |
-| Lot | Entre 1 et 500 caractères |
+| Paramètre | Limite par défaut | Réglage |
+|---|---|---|
+| Durée | Entre 10 secondes et 30 jours | `duree-min`, `duree-max` |
+| Format de durée | Un entier positif suivi de `s`, `m`, `h` ou `d` | — |
+| Nombre de gagnants | Entre 1 et 20, 1 si non précisé | `gagnants-defaut`, `gagnants-max` |
+| Lot | Entre 1 et 500 caractères | — |
 
 Exemples de durées valides : `30s`, `10m`, `2h`, `7d`.
 
@@ -419,14 +436,20 @@ Les formats composés comme `1h30m` ne sont pas acceptés.
 - Chaque membre dispose d'une seule participation enregistrée par giveaway.
 - Les participations sont refusées dès que la date de fin est atteinte, même si le tirage n'a pas encore été publié.
 - Le compteur du message est actualisé lors de la vérification périodique, pas immédiatement à chaque clic.
+- Si des rôles requis sont définis, il faut en avoir au moins un, ou tous selon `mode-roles`. Les membres ayant un rôle interdit ne peuvent pas participer.
+- Se retirer reste toujours possible, même sans le rôle requis.
 
 ### Tirage et résultats
 
 - Les bots et les membres ayant quitté le serveur sont exclus du tirage.
+- Les rôles requis et interdits sont vérifiés une seconde fois au tirage : un membre qui a perdu le rôle requis, ou gagné un rôle interdit, est exclu.
 - Un participant ne peut pas gagner plusieurs places dans un même tirage.
 - Si le nombre de participants éligibles est inférieur au nombre de gagnants prévu, seuls les participants disponibles sont sélectionnés.
 - Si aucun participant n'est éligible, le giveaway se termine sans gagnant.
-- Les résultats sont publiés en modifiant le message original.
+- Les résultats sont affichés dans le message original, et un message de victoire est envoyé en réponse au concours pour notifier les gagnants.
+- Si personne n'a participé, un message « aucun gagnant » est envoyé à la place.
+- Si l'option est activée, chaque gagnant reçoit aussi un MP. Les MP fermés sont ignorés.
+- Le message de victoire et les MP ne sont envoyés qu'une seule fois, et renvoyés automatiquement en cas d'erreur réseau.
 - Le bouton est désactivé après la fin ou l'annulation.
 
 > ℹ️ Le bot sélectionne les gagnants et publie le résultat. Il ne distribue pas automatiquement le lot.
@@ -453,7 +476,102 @@ Si aucun nouveau participant éligible ne reste, le nouveau tirage est refusé.
 
 Annule un giveaway en cours sans sélectionner de gagnants.
 
-Ces commandes nécessitent la permission Gérer les messages et ne peuvent gérer que les giveaways du serveur où elles sont exécutées.
+Ces commandes nécessitent la permission Gérer les messages, ou un rôle organisateur s'il en est défini. Elles ne peuvent gérer que les giveaways du serveur où elles sont exécutées.
+
+### 🎨 Personnaliser les giveaways
+
+Deux façons de personnaliser, qui peuvent se combiner :
+
+| Méthode | Où | Redémarrage | Rôle |
+|---|---|---|---|
+| `config.js` | Bloc `giveaways` | Oui | Valeurs par défaut, toutes les options |
+| `+gconfig` | Sur Discord | Non | Remplace les valeurs de `config.js` |
+
+Si une option manque ou est invalide dans `config.js`, le bot utilise une valeur par défaut au lieu de planter.
+
+#### Avec `+gconfig`
+
+Nécessite la permission Gérer le serveur.
+
+| Commande | Effet |
+|---|---|
+| `+gconfig` | Liste toutes les options et leur valeur actuelle (✏️ = modifiée avec `+gconfig`) |
+| `+gconfig <option>` | Détail d'une option : valeur, variables, exemple |
+| `+gconfig set <option> <valeur>` | Modifie une option |
+| `+gconfig reset <option>` | Revient à la valeur de `config.js` |
+| `+gconfig reset all` | Supprime tous les réglages faits avec `+gconfig` |
+| `+gconfig apercu` | Affiche le rendu d'un giveaway en cours et terminé, sans rien publier |
+
+Options disponibles :
+
+| Groupe | Options |
+|---|---|
+| 🎨 Apparence | `couleur-encours`, `couleur-fini`, `couleur-annule`, `titre`, `titre-fini`, `titre-reroll`, `titre-annule`, `description`, `description-fin`, `footer`, `miniature`, `image`, `format-temps`, `format-date` |
+| 🔘 Bouton | `bouton-emoji`, `bouton-texte`, `bouton-style` |
+| 💬 Messages | `msg-victoire`, `msg-reroll`, `msg-aucun`, `msg-mp`, `msg-inscrit`, `msg-retire`, `msg-ping` |
+| ⚙️ Règles | `gagnants-defaut`, `gagnants-max`, `duree-min`, `duree-max`, `mp-gagnants` |
+| 👥 Rôles et salon | `organisateurs`, `roles-requis`, `mode-roles`, `roles-interdits`, `salon`, `role-ping` |
+
+Exemples :
+
+```text
++gconfig set couleur-encours #FF8800
++gconfig set bouton-style vert
++gconfig set bouton-emoji 🎁
++gconfig set description Lot : **{prize}**\nFin {timeLeft}
++gconfig set roles-requis @Membre @VIP
++gconfig set mode-roles tous
++gconfig set salon #giveaways
++gconfig set mp-gagnants non
++gconfig set image aucun
+```
+
+Formats des valeurs :
+
+- Couleurs : `#RRGGBB`.
+- Rôles : mentions ou IDs, séparés par des espaces. Salon : mention ou ID.
+- Oui/non : `oui` ou `non`. Durées : `30s`, `10m`, `2h`, `7d`.
+- Bouton : `bleu`, `gris`, `vert` ou `rouge`.
+- Miniature : `bot`, `host` (avatar de l'organisateur), une URL ou `aucun`.
+- Format des dates : `R` (relatif), `t`, `T`, `d`, `D`, `f`, `F`.
+- Textes : les retours à la ligne sont conservés ; `\n` en ajoute un.
+- `aucun` vide une option : emoji, image, miniature, rôle à mentionner, salon, messages.
+
+Chaque valeur est vérifiée avant d'être enregistrée. Le bot prévient si le rôle à mentionner ne peut pas être mentionné, s'il lui manque des permissions dans le salon choisi ou si le nombre de gagnants par défaut dépasse le maximum.
+
+Les réglages s'appliquent tout de suite, y compris aux giveaways en cours, à leur prochaine mise à jour (15 secondes au plus). Le rôle mentionné reste celui choisi au lancement du concours.
+
+#### Variables des textes
+
+| Texte | Variables |
+|---|---|
+| Titres, description, footer | `{prize}`, `{host}`, `{winnerCount}`, `{entries}`, `{timeLeft}`, `{endDate}`, `{id}`, `{botName}`, `{developer}`, `{prefix}` |
+| Message de victoire / nouveau tirage | `{winner}`, `{prize}`, `{host}`, `{link}` |
+| Message « aucun gagnant » | `{prize}`, `{host}`, `{link}` |
+| MP aux gagnants | `{winner}`, `{prize}`, `{host}`, `{link}`, `{server}` |
+| Mention à l'annonce | `{role}` |
+
+#### Dans `config.js`
+
+Le bloc `giveaways` contient toutes les options commentées, dont quelques-unes réglables seulement ici : libellés du bouton une fois terminé ou annulé, ligne « Gagnant(s) », lignes « aucun gagnant » et « annulé » de l'embed, messages de refus pour cause de rôle.
+
+```js
+giveaways: {
+  colors: { active: '#5865F2', ended: '#57F287', cancelled: '#ED4245' },
+  button: { emoji: '🎉', label: 'Participer / Se retirer', style: 'Primary' },
+  defaultWinners: 1,
+  maxWinners: 20,
+  minDuration: '10s',
+  maxDuration: '30d',
+  hostRoleIds: [],
+  requiredRoleIds: [],
+  forbiddenRoleIds: [],
+  defaultChannelId: '',
+  pingRoleId: '',
+  dmWinners: true,
+  // Voir config.js pour la liste complète.
+},
+```
 
 ### Permissions du bot
 
@@ -465,6 +583,8 @@ Dans le salon du concours, le bot doit pouvoir :
 - Voir les anciens messages.
 
 Ces permissions doivent rester disponibles jusqu'à la publication du résultat.
+
+Pour que la mention du rôle notifie ses membres, le rôle doit être mentionnable, ou le bot doit avoir la permission Mentionner @everyone, @here et tous les rôles.
 
 ### Reprise après redémarrage
 
@@ -484,6 +604,7 @@ La sauvegarde contient notamment :
 - L'état du concours : en cours, terminé ou annulé.
 - Les gagnants actuels et l'historique des gagnants.
 - Les mises à jour du message restant à publier.
+- Les annonces de gagnants et MP restant à envoyer.
 
 Après un redémarrage :
 
@@ -494,7 +615,7 @@ Après un redémarrage :
 5. Les concours dont la date de fin est passée pendant l'arrêt sont traités après la reconnexion.
 6. Les concours déjà terminés ne sont pas tirés une seconde fois automatiquement.
 
-Si un résultat a été enregistré mais que sa publication a échoué, le bot réessaie de mettre à jour le message avec les mêmes gagnants.
+Si un résultat a été enregistré mais que sa publication a échoué, le bot réessaie de mettre à jour le message et d'envoyer l'annonce avec les mêmes gagnants.
 
 > ⏱️ La vérification est exécutée toutes les 15 secondes. La publication peut prendre davantage de temps selon le nombre de participants, les autres concours à traiter ou la disponibilité de Discord.
 
@@ -542,6 +663,7 @@ Le bot stocke ses données dans le dossier `data/`, sous forme de fichiers JSON 
 | `ticketConfig.json` / `ticketCategory.json` | Message et catégorie de tickets par serveur |
 | `lockdown.json` | État des salons pendant un lockdown |
 | `giveaways.json` | Concours, participants, dates de fin, résultats et historique des gagnants |
+| `guildSettings.json` | Réglages des giveaways faits avec `+gconfig` |
 
 Ces fichiers sont ignorés par Git.
 
@@ -590,7 +712,8 @@ Utilitaires disponibles :
 - `utils/permissions.js` : `resolveMember`, `resolveUser` et `replyIfBlocked` pour la résolution des membres et la hiérarchie des rôles.
 - `utils/logger.js` : `modLog(...)` pour écrire dans le salon de logs.
 - `utils/db.js` : accès aux données persistantes.
-- `utils/giveaways.js` : sauvegarde des concours, gestion des participations, tirage, mise à jour des messages et reprise automatique.
+- `utils/giveaways.js` : sauvegarde des concours, gestion des participations, tirage, mise à jour des messages et reprise automatique. `getSettings(guildId)` renvoie les réglages des giveaways (`config.js` + `+gconfig`).
+- `utils/guildSettings.js` : lecture et écriture des réglages faits par commande (`data/guildSettings.json`), réutilisable pour d'autres modules.
 
 Les commandes `gend`, `greroll` et `gcancel` utilisent la fonction `managementCommand()` du module giveaway pour partager les validations et la gestion des erreurs.
 
@@ -703,9 +826,41 @@ Ne le supprime pas sans sauvegarde : cela ferait perdre les concours enregistré
 </details>
 
 <details>
+<summary>« Il te faut l'un de ces rôles pour gérer les giveaways »</summary>
+
+Des rôles organisateurs sont définis : seuls ces rôles et les administrateurs peuvent utiliser `gstart`, `gend`, `greroll` et `gcancel`.
+
+Vérifie avec `+gconfig organisateurs`, ajoute ton rôle avec `+gconfig set organisateurs @Role`, ou reviens à la permission Gérer les messages avec `+gconfig reset organisateurs`.
+
+</details>
+
+<details>
+<summary>Le rôle mentionné à l'annonce ne reçoit pas de notification</summary>
+
+Le rôle doit être mentionnable (Paramètres du serveur → Rôles → Autoriser tout le monde à @mentionner ce rôle), ou le bot doit avoir la permission Mentionner @everyone, @here et tous les rôles.
+
+</details>
+
+<details>
+<summary>Mes réglages de <code>config.js</code> ne s'appliquent pas aux giveaways</summary>
+
+Une option modifiée avec `+gconfig` remplace la valeur de `config.js`. Tape `+gconfig` : les options marquées ✏️ viennent de `+gconfig`. Utilise `+gconfig reset <option>` ou `+gconfig reset all` pour revenir à `config.js`.
+
+Redémarre aussi le bot après une modification de `config.js`.
+
+</details>
+
+<details>
+<summary>Les gagnants ne reçoivent pas de MP</summary>
+
+Vérifie que `mp-gagnants` est sur `oui` (`+gconfig mp-gagnants`). Les membres qui ont fermé leurs MP aux membres du serveur ne peuvent pas recevoir le message : le bot l'ignore sans erreur.
+
+</details>
+
+<details>
 <summary>Le nouveau tirage ne trouve aucun gagnant</summary>
 
-`greroll` exclut tous les gagnants précédemment sélectionnés pour ce concours, ainsi que les bots et les membres ayant quitté le serveur.
+`greroll` exclut tous les gagnants précédemment sélectionnés pour ce concours, ainsi que les bots, les membres ayant quitté le serveur et ceux qui ne remplissent plus les conditions de rôles.
 
 S'il ne reste aucun participant éligible, le nouveau tirage est refusé.
 
@@ -734,16 +889,19 @@ npm run check
 │   │   ├── start.js          # gstart : création d'un concours
 │   │   ├── end.js            # gend : fin immédiate et tirage
 │   │   ├── reroll.js         # greroll : nouveau tirage
-│   │   └── cancel.js         # gcancel : annulation sans gagnant
+│   │   ├── cancel.js         # gcancel : annulation sans gagnant
+│   │   └── config.js         # gconfig : réglages des giveaways par commande
 │   ├── info/                 # help, ping, serverinfo...
 │   └── fun/                  # 8ball, couple, wanted, blague, pfc...
 ├── events/                   # ready, messageCreate, interactionCreate, guildMemberAdd...
 ├── utils/
 │   ├── giveaways.js          # Persistance, participations, tirage et reprise des concours
+│   ├── guildSettings.js      # Réglages faits par commande (+gconfig)
 │   └── ...                   # embed, db, logger, permissions, tickets, lockdown, credits...
 ├── scripts/check.js          # npm run check
 └── data/                     # Données générées, ignorées par Git
     ├── giveaways.json        # Concours, participants et résultats
+    ├── guildSettings.json    # Réglages faits avec +gconfig
     └── ...                   # Avertissements, mutes, tickets, lockdown...
 ```
 
