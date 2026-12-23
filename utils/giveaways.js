@@ -13,6 +13,7 @@ const {
 
 const config = require('../config');
 const embed = require('./embed');
+const guildSettings = require('./guildSettings');
 
 const FILE = path.join(__dirname, '../data/giveaways.json');
 const BUTTON_ID = 'giveaway_join';
@@ -45,79 +46,90 @@ function toMs(value) {
   return Number.isSafeInteger(ms) ? ms : null;
 }
 
-const g = config.giveaways ?? {};
+function resolve(g = {}) {
+  const minDuration = toMs(g.minDuration) ?? 10_000;
+  const maxDuration = Math.max(toMs(g.maxDuration) ?? 30 * UNITS.d, minDuration);
+  const maxWinners = int(g.maxWinners, 20);
 
-const minDuration = toMs(g.minDuration) ?? 10_000;
-const maxDuration = Math.max(toMs(g.maxDuration) ?? 30 * UNITS.d, minDuration);
-const maxWinners = int(g.maxWinners, 20);
+  return Object.freeze({
+    colors: {
+      active:    embed.toColor(g.colors?.active,    '#5865F2'),
+      ended:     embed.toColor(g.colors?.ended,     '#57F287'),
+      cancelled: embed.toColor(g.colors?.cancelled, '#ED4245'),
+    },
 
-const settings = Object.freeze({
-  colors: {
-    active:    embed.toColor(g.colors?.active,    '#5865F2'),
-    ended:     embed.toColor(g.colors?.ended,     '#57F287'),
-    cancelled: embed.toColor(g.colors?.cancelled, '#ED4245'),
-  },
+    button: {
+      emoji:          text(g.button?.emoji, '🎉'),
+      label:          text(g.button?.label, 'Participer / Se retirer') || 'Participer',
+      labelEnded:     text(g.button?.labelEnded, 'Giveaway terminé') || 'Terminé',
+      labelCancelled: text(g.button?.labelCancelled, 'Giveaway annulé') || 'Annulé',
+      style:          ButtonStyle[oneOf(g.button?.style, BUTTON_STYLES, 'Primary')],
+    },
 
-  button: {
-    emoji:          text(g.button?.emoji, '🎉'),
-    label:          text(g.button?.label, 'Participer / Se retirer') || 'Participer',
-    labelEnded:     text(g.button?.labelEnded, 'Giveaway terminé') || 'Terminé',
-    labelCancelled: text(g.button?.labelCancelled, 'Giveaway annulé') || 'Annulé',
-    style:          ButtonStyle[oneOf(g.button?.style, BUTTON_STYLES, 'Primary')],
-  },
+    embed: {
+      titleActive:      text(g.embed?.titleActive, '🎉 Giveaway'),
+      titleEnded:       text(g.embed?.titleEnded, '🎉 Giveaway terminé'),
+      titleReroll:      text(g.embed?.titleReroll, '🔄 Giveaway — nouveau tirage'),
+      titleCancelled:   text(g.embed?.titleCancelled, '🚫 Giveaway annulé'),
+      description:      text(
+        g.embed?.description,
+        'Lot : **{prize}**\nOrganisateur : {host}\nNombre de gagnants : {winnerCount}\n' +
+        'Participants : {entries}\nFin : {timeLeft} — {endDate}'
+      ),
+      descriptionEnded: text(
+        g.embed?.descriptionEnded,
+        'Lot : **{prize}**\nOrganisateur : {host}\nNombre de gagnants : {winnerCount}\n' +
+        'Participants : {entries}\nFin prévue : {endDate}'
+      ),
+      winnersLine:      text(g.embed?.winnersLine, 'Gagnant(s) : {winners}'),
+      noWinnerLine:     text(g.embed?.noWinnerLine, 'Aucun participant éligible : aucun gagnant.'),
+      cancelledLine:    text(g.embed?.cancelledLine, 'Ce concours a été annulé.'),
+      footer:           text(g.embed?.footer, 'ID du giveaway : {id}'),
+      thumbnail:        text(g.embed?.thumbnail, ''),
+      image:            text(g.embed?.image, ''),
+    },
 
-  embed: {
-    titleActive:      text(g.embed?.titleActive, '🎉 Giveaway'),
-    titleEnded:       text(g.embed?.titleEnded, '🎉 Giveaway terminé'),
-    titleReroll:      text(g.embed?.titleReroll, '🔄 Giveaway — nouveau tirage'),
-    titleCancelled:   text(g.embed?.titleCancelled, '🚫 Giveaway annulé'),
-    description:      text(
-      g.embed?.description,
-      'Lot : **{prize}**\nOrganisateur : {host}\nNombre de gagnants : {winnerCount}\n' +
-      'Participants : {entries}\nFin : {timeLeft} — {endDate}'
-    ),
-    descriptionEnded: text(
-      g.embed?.descriptionEnded,
-      'Lot : **{prize}**\nOrganisateur : {host}\nNombre de gagnants : {winnerCount}\n' +
-      'Participants : {entries}\nFin prévue : {endDate}'
-    ),
-    winnersLine:      text(g.embed?.winnersLine, 'Gagnant(s) : {winners}'),
-    noWinnerLine:     text(g.embed?.noWinnerLine, 'Aucun participant éligible : aucun gagnant.'),
-    cancelledLine:    text(g.embed?.cancelledLine, 'Ce concours a été annulé.'),
-    footer:           text(g.embed?.footer, 'ID du giveaway : {id}'),
-    thumbnail:        text(g.embed?.thumbnail, ''),
-    image:            text(g.embed?.image, ''),
-  },
+    time: {
+      remainingFormat: oneOf(g.time?.remainingFormat, TIME_STYLES, 'R'),
+      endDateFormat:   oneOf(g.time?.endDateFormat, TIME_STYLES, 'f'),
+    },
 
-  time: {
-    remainingFormat: oneOf(g.time?.remainingFormat, TIME_STYLES, 'R'),
-    endDateFormat:   oneOf(g.time?.endDateFormat, TIME_STYLES, 'f'),
-  },
+    messages: {
+      win:           text(g.messages?.win, '🎉 Félicitations {winner} ! Tu remportes **{prize}** ! ({link})'),
+      reroll:        text(g.messages?.reroll, '🔄 Nouveau tirage ! Félicitations {winner}, tu remportes **{prize}** ! ({link})'),
+      noWinner:      text(g.messages?.noWinner, '😢 Personne n\'a participé au giveaway **{prize}** : aucun gagnant. ({link})'),
+      dm:            text(g.messages?.dm, '🎉 Bravo {winner} ! Tu as gagné **{prize}** sur **{server}** !\n{link}'),
+      joined:        text(g.messages?.joined, '🎉 Ta participation a été enregistrée !'),
+      left:          text(g.messages?.left, '✅ Ta participation a été retirée.'),
+      missingRole:   text(g.messages?.missingRole, '❌ Il te faut le(s) rôle(s) {roles} pour participer.'),
+      forbiddenRole: text(g.messages?.forbiddenRole, '❌ Les membres ayant le rôle {roles} ne peuvent pas participer.'),
+    },
 
-  messages: {
-    win:           text(g.messages?.win, '🎉 Félicitations {winner} ! Tu remportes **{prize}** ! ({link})'),
-    reroll:        text(g.messages?.reroll, '🔄 Nouveau tirage ! Félicitations {winner}, tu remportes **{prize}** ! ({link})'),
-    noWinner:      text(g.messages?.noWinner, '😢 Personne n\'a participé au giveaway **{prize}** : aucun gagnant. ({link})'),
-    dm:            text(g.messages?.dm, '🎉 Bravo {winner} ! Tu as gagné **{prize}** sur **{server}** !\n{link}'),
-    joined:        text(g.messages?.joined, '🎉 Ta participation a été enregistrée !'),
-    left:          text(g.messages?.left, '✅ Ta participation a été retirée.'),
-    missingRole:   text(g.messages?.missingRole, '❌ Il te faut le(s) rôle(s) {roles} pour participer.'),
-    forbiddenRole: text(g.messages?.forbiddenRole, '❌ Les membres ayant le rôle {roles} ne peuvent pas participer.'),
-  },
+    maxWinners,
+    defaultWinners:    Math.min(int(g.defaultWinners, 1), maxWinners),
+    minDuration,
+    maxDuration,
+    hostRoleIds:       ids(g.hostRoleIds),
+    requiredRoleIds:   ids(g.requiredRoleIds),
+    requiredRolesMode: oneOf(g.requiredRolesMode, ['any', 'all'], 'any'),
+    forbiddenRoleIds:  ids(g.forbiddenRoleIds),
+    defaultChannelId:  ids([g.defaultChannelId])[0] ?? '',
+    pingRoleId:        ids([g.pingRoleId])[0] ?? '',
+    pingMessage:       text(g.pingMessage, '{role} Nouveau giveaway !'),
+    dmWinners:         typeof g.dmWinners === 'boolean' ? g.dmWinners : true,
+  });
+}
 
-  maxWinners,
-  defaultWinners:    Math.min(int(g.defaultWinners, 1), maxWinners),
-  minDuration,
-  maxDuration,
-  hostRoleIds:       ids(g.hostRoleIds),
-  requiredRoleIds:   ids(g.requiredRoleIds),
-  requiredRolesMode: oneOf(g.requiredRolesMode, ['any', 'all'], 'any'),
-  forbiddenRoleIds:  ids(g.forbiddenRoleIds),
-  defaultChannelId:  ids([g.defaultChannelId])[0] ?? '',
-  pingRoleId:        ids([g.pingRoleId])[0] ?? '',
-  pingMessage:       text(g.pingMessage, '{role} Nouveau giveaway !'),
-  dmWinners:         typeof g.dmWinners === 'boolean' ? g.dmWinners : true,
-});
+const defaults = resolve(config.giveaways ?? {});
+
+function getSettings(guildId) {
+  if (!guildId) return defaults;
+
+  const overrides = guildSettings.getSection(guildId, 'giveaways');
+  if (!Object.keys(overrides).length) return defaults;
+
+  return resolve(guildSettings.merge(config.giveaways ?? {}, overrides));
+}
 
 let records = {};
 
@@ -188,7 +200,8 @@ function humanDuration(ms) {
   return `${Math.round(ms / 1000)} secondes`;
 }
 
-function parseDuration(value) {
+function parseDuration(value, guildId) {
+  const settings = getSettings(guildId);
   const duration = toMs(value);
 
   if (!duration) return null;
@@ -222,6 +235,8 @@ function canHost(member) {
   if (!member) return false;
   if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
 
+  const settings = getSettings(member.guild?.id);
+
   if (settings.hostRoleIds.length) {
     return settings.hostRoleIds.some(id => member.roles.cache.has(id));
   }
@@ -229,13 +244,15 @@ function canHost(member) {
   return member.permissions.has(PermissionFlagsBits.ManageMessages);
 }
 
-function hostError() {
+function hostError(guildId) {
+  const settings = getSettings(guildId);
+
   return settings.hostRoleIds.length
     ? `Il te faut l'un de ces rôles pour gérer les giveaways : ${roleMentions(settings.hostRoleIds)}.`
     : 'Tu dois avoir la permission Gérer les messages.';
 }
 
-function participationError(member) {
+function participationError(member, settings = getSettings(member.guild?.id)) {
   const has = id => member.roles.cache.has(id);
   const required = settings.requiredRoleIds;
   const forbidden = settings.forbiddenRoleIds.filter(has);
@@ -257,7 +274,8 @@ function participationError(member) {
   return null;
 }
 
-function payload(client, giveaway, { ping = false } = {}) {
+function payload(client, giveaway, { ping = false, preview = false } = {}) {
+  const settings = getSettings(giveaway.guildId);
   const active = giveaway.status === 'active';
   const cancelled = giveaway.status === 'cancelled';
   const winners = giveaway.winners || [];
@@ -317,7 +335,7 @@ function payload(client, giveaway, { ping = false } = {}) {
     .setCustomId(BUTTON_ID)
     .setLabel(truncate(active ? b.label : cancelled ? b.labelCancelled : b.labelEnded, 80))
     .setStyle(active ? b.style : ButtonStyle.Secondary)
-    .setDisabled(!active);
+    .setDisabled(!active || preview);
 
   if (b.emoji) button.setEmoji(b.emoji);
 
@@ -371,6 +389,7 @@ async function tryUpdate(client, giveaway) {
 }
 
 async function announce(client, giveaway) {
+  const settings = getSettings(giveaway.guildId);
   const winners = giveaway.winners || [];
   const vars = {
     winner: mentions(winners),
@@ -415,7 +434,7 @@ async function announce(client, giveaway) {
 
       await client.users
         .send(id, { content: truncate(content, 2000) })
-        .catch(() => {}); // MP fermés : on ignore
+        .catch(() => {});
     }
   }
 
@@ -445,6 +464,7 @@ async function eligibleParticipants(client, giveaway, excluded = []) {
   const candidates = [...new Set(giveaway.participants)]
     .filter(id => !excludedIds.has(id));
 
+  const settings = getSettings(giveaway.guildId);
   const eligible = [];
 
   for (let i = 0; i < candidates.length; i += 5) {
@@ -463,7 +483,7 @@ async function eligibleParticipants(client, giveaway, excluded = []) {
     );
 
     for (const member of members) {
-      if (member && !member.user.bot && !participationError(member)) {
+      if (member && !member.user.bot && !participationError(member, settings)) {
         eligible.push(member.id);
       }
     }
@@ -507,6 +527,8 @@ async function finishUnlocked(client, giveaway) {
 }
 
 async function resolveChannel(message) {
+  const settings = getSettings(message.guild.id);
+
   if (!settings.defaultChannelId) return message.channel;
 
   const channel = await message.guild.channels
@@ -515,8 +537,9 @@ async function resolveChannel(message) {
 
   if (!channel || channel.guildId !== message.guild.id || !channel.isTextBased()) {
     throw new Error(
-      'Le salon défini dans config.giveaways.defaultChannelId est introuvable ' +
-      'ou n\'est pas un salon textuel.'
+      'Le salon par défaut des giveaways est introuvable ou n\'est pas un salon textuel.\n' +
+      `Change-le avec \`${config.prefix}gconfig set salon #salon\` ` +
+      `ou retire-le avec \`${config.prefix}gconfig reset salon\`.`
     );
   }
 
@@ -529,9 +552,10 @@ async function create(message, duration, winnerCount, prize) {
   }
 
   if (!canHost(message.member)) {
-    throw new Error(hostError());
+    throw new Error(hostError(message.guild.id));
   }
 
+  const settings = getSettings(message.guild.id);
   const channel = await resolveChannel(message);
 
   const botMember = message.guild.members.me
@@ -620,10 +644,11 @@ async function handleButton(interaction) {
         throw new Error('Ce giveaway est terminé.');
       }
 
+      const settings = getSettings(giveaway.guildId);
       const alreadyEntered = giveaway.participants.includes(interaction.user.id);
 
       if (!alreadyEntered) {
-        const roleError = participationError(member);
+        const roleError = participationError(member, settings);
         if (roleError) {
           await interaction.editReply({ content: roleError, allowedMentions: { parse: [] } });
           return;
@@ -760,7 +785,7 @@ function managementCommand(action) {
         }
 
         if (!canHost(message.member)) {
-          throw new Error(hostError());
+          throw new Error(hostError(message.guild.id));
         }
 
         const id = parseMessageId(args[0], message.guild.id);
@@ -878,5 +903,7 @@ module.exports = {
   managementCommand,
   canHost,
   hostError,
-  settings,
+  getSettings,
+  toMs,
+  payload,
 };
