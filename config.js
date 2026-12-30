@@ -375,6 +375,89 @@ module.exports = {
   },
   
   // ───────────────────────────────────────────────────────────────────────
+  //  BIENVENUE / DÉPART
+  //  Valeurs par défaut : elles peuvent être modifiées sur Discord avec +welcome.
+  //  Variables : {user} (mention), {username}, {displayName}, {userId},
+  //  {server}, {memberCount}, {createdAt} (âge du compte), {botName}, {prefix}
+  // ───────────────────────────────────────────────────────────────────────
+  welcome: {
+    /** Ignorer l'arrivée et le départ des bots */
+    ignoreBots: true,
+
+    /** Texte du footer des deux messages ('' = aucun) */
+    footer: '{server} • {memberCount} membres',
+
+    join: {
+      /** Envoyer un message quand un membre arrive */
+      enabled: true,
+
+      /** Salon du message d'arrivée ('' = aucun message) */
+      channelId: '',
+
+      /** 'embed' = message encadré, 'text' = message simple */
+      style: 'embed',
+
+      /** Mentionner le membre au-dessus de l'embed (il reçoit une notification) */
+      mention: true,
+
+      /** Titre de l'embed (ignoré en style 'text') */
+      title: '👋 Bienvenue sur {server} !',
+
+      /** Texte du message */
+      message:
+        'Salut {user}, bienvenue sur **{server}** !\n' +
+        'Nous sommes maintenant **{memberCount}** membres.\n' +
+        'Pense à lire le règlement et amuse-toi bien 🎉',
+
+      /** Couleur de l'embed (#RRGGBB) */
+      color: '#57F287',
+
+      /** Miniature : 'avatar' (avatar du membre), 'server' (icône du serveur), '' ou une URL */
+      thumbnail: 'avatar',
+
+      /** Grande image en bas de l'embed ('' = aucune, sinon URL https://...) */
+      image: '',
+    },
+
+    leave: {
+      /** Envoyer un message quand un membre part */
+      enabled: true,
+
+      /** Salon du message de départ ('' = même salon que l'arrivée) */
+      channelId: '',
+
+      /** 'embed' = message encadré, 'text' = message simple */
+      style: 'embed',
+
+      /** Titre de l'embed (ignoré en style 'text') */
+      title: '😢 Au revoir',
+
+      /**
+       * Texte du message. Préfère {displayName} ou {username} à {user} :
+       * la mention d'un membre parti peut s'afficher « @utilisateur inconnu ».
+       */
+      message:
+        '**{displayName}** a quitté le serveur.\n' +
+        'Nous sommes maintenant **{memberCount}** membres.',
+
+      /** Couleur de l'embed (#RRGGBB) */
+      color: '#ED4245',
+
+      /** Miniature : 'avatar', 'server', '' ou une URL */
+      thumbnail: 'avatar',
+
+      /** Grande image en bas de l'embed ('' = aucune) */
+      image: '',
+    },
+
+    /**
+     * MP envoyé au nouveau membre ('' = désactivé).
+     * Mêmes variables que les messages.
+     */
+    dmMessage: '',
+  },
+
+  // ───────────────────────────────────────────────────────────────────────
   //  COMMANDES DÉSACTIVÉES
   //  Ajoute le nom d'une commande pour la désactiver. Ex: ['wanted', 'couple']
   //  Tu peux aussi désactiver une catégorie entière avec disabledCategories,
