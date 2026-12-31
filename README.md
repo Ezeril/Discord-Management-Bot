@@ -4,7 +4,7 @@
 
 Un bot Discord de gestion open source, en français : modération, tickets, anti-raid, giveaways et commandes fun.
 
-Personnalisation centralisée dans `config.js`, et giveaways réglables directement sur Discord avec `+gconfig`.
+Personnalisation centralisée dans `config.js`, avec giveaways et messages de bienvenue réglables directement sur Discord (`+gconfig`, `+welcome`).
 
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018.17-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![discord.js](https://img.shields.io/badge/discord.js-v14-5865F2?logo=discord&logoColor=white)](https://discord.js.org)
@@ -17,6 +17,7 @@ Personnalisation centralisée dans `config.js`, et giveaways réglables directem
 [Commandes](#-commandes) •
 [Tickets](#-système-de-tickets) •
 [Giveaways](#-système-de-giveaways) •
+[Bienvenue](#-bienvenue-et-départ) •
 [Anti-raid](#-anti-raid--anti-spam) •
 [Données](#-données) •
 [FAQ](#-dépannage)
@@ -32,13 +33,14 @@ Personnalisation centralisée dans `config.js`, et giveaways réglables directem
 | 🛡️ Modération | Ban, kick, mute, mute temporaire, avertissements persistants, purge, gestion des pseudos, logs de modération |
 | 🎫 Tickets | Panel à bouton, formulaire, validation par le staff optionnelle, prise en charge, ajout/retrait de membres |
 | 🎉 Giveaways | Participation par bouton, plusieurs gagnants, fin automatique, nouveau tirage, annulation, rôles requis ou interdits, annonce et MP aux gagnants, reprise après redémarrage |
+| 👋 Bienvenue / départ | Messages d'arrivée et de départ en embed ou en texte, MP au nouveau membre, réglables avec `+welcome` |
 | 🚨 Anti-raid | Détection d'arrivées massives, lockdown automatique avec restauration exacte des permissions, filtre de comptes récents |
 | 🤖 Anti-spam | Détection des messages identiques et des mass-mentions, timeout automatique, staff exempté |
 | 👑 Administration | Lock/unlock, slowmode, gestion des rôles, sondages, constructeur d'embed interactif, blacklist du bot |
 | 🎮 Fun | 8ball, compatibilité amoureuse, affiche WANTED, pierre-feuille-ciseaux, blagues |
-| 🎨 Personnalisation | Couleurs des embeds standards, nom du bot, footer, emojis, statut rotatif, textes des tickets et des giveaways dans `config.js` |
-| ⚙️ Réglages par commande | `+gconfig` modifie l'apparence, les messages, les règles et les rôles des giveaways sans toucher à `config.js` ni redémarrer |
-| 💾 Persistance | Données JSON sur disque, dont participants, dates de fin et résultats des giveaways |
+| 🎨 Personnalisation | Couleurs des embeds standards, nom du bot, footer, emojis, statut rotatif, textes des tickets, des giveaways et de la bienvenue dans `config.js` |
+| ⚙️ Réglages par commande | `+gconfig` (giveaways) et `+welcome` (bienvenue / départ) modifient l'apparence, les messages et les règles sans toucher à `config.js` ni redémarrer |
+| 💾 Persistance | Données JSON sur disque : avertissements, tickets, giveaways et réglages faits par commande |
 | 📖 Aide dynamique | Menu `+help` généré automatiquement depuis les commandes chargées |
 
 > ℹ️ Les couleurs, textes, boutons, images et règles des giveaways se règlent dans le bloc `giveaways` de `config.js`, ou directement sur Discord avec `+gconfig`. Voir [Personnaliser les giveaways](#-personnaliser-les-giveaways).
@@ -60,7 +62,7 @@ Personnalisation centralisée dans `config.js`, et giveaways réglables directem
 ### 1. Récupérer le projet
 
 ```bash
-git clone [https://github.com/Ezeril/Discord-Management-Bot.git](https://github.com/Ezeril/Discord-Management-Bot.git)
+git clone https://github.com/Ezeril/Discord-Management-Bot.git
 cd Discord-Management-Bot
 npm install
 ```
@@ -94,7 +96,7 @@ TOKEN=ton_token_ici
 Remplace `TON_CLIENT_ID`, disponible dans General Information → Application ID, dans ce lien :
 
 ```text
-[https://discord.com/oauth2/authorize?client_id=TON_CLIENT_ID&scope=bot&permissions=1099914406998](https://discord.com/oauth2/authorize?client_id=TON_CLIENT_ID&scope=bot&permissions=1099914406998)
+https://discord.com/oauth2/authorize?client_id=TON_CLIENT_ID&scope=bot&permissions=1099914406998
 ```
 
 Ce lien demande les permissions utilisées par le bot : voir les salons, envoyer des messages, gérer les messages, intégrer des liens, joindre des fichiers, lire l'historique, ajouter des réactions, expulser, bannir, gérer les pseudos, gérer les rôles, gérer les salons et exclure temporairement des membres.
@@ -124,7 +126,7 @@ Il reprend les concours sauvegardés après la connexion du bot, sans avoir beso
 
 La configuration générale se trouve dans [`config.js`](config.js), entièrement commenté. Redémarre le bot après chaque modification.
 
-Les giveaways peuvent aussi être réglés sur Discord avec `+gconfig`, sans redémarrage. Ces réglages remplacent les valeurs du bloc `giveaways` de `config.js`, qui servent de valeurs par défaut.
+Les giveaways et les messages de bienvenue peuvent aussi être réglés sur Discord avec `+gconfig` et `+welcome`, sans redémarrage. Ces réglages remplacent les valeurs des blocs `giveaways` et `welcome` de `config.js`, qui servent de valeurs par défaut.
 
 La durée, le nombre de gagnants et le lot d'un giveaway sont définis lors de sa création.
 
@@ -162,7 +164,7 @@ developer: 'MonPseudo',
 
 embeds: {
   footerText: '{botName} -  Serveur officiel',
-  footerIcon: '[https://exemple.com/logo.png](https://exemple.com/logo.png)',
+  footerIcon: 'https://exemple.com/logo.png',
   timestamp: true,
   showBotThumbnail: true,
   helpBannerUrl: '',
@@ -206,6 +208,7 @@ Types : `Playing`, `Watching`, `Listening`.
 | Modération | `moderation.*` | Raison par défaut, MP aux sanctionnés, délai de suppression du purge |
 | Anti-raid | `antiRaid.*` | Seuils, fenêtres, durées et sanctions |
 | Tickets | `tickets.*` | Validation, salon des demandes, rôles staff, catégorie, textes du panel et du formulaire |
+| Bienvenue | `welcome.*` | Salons, style, titres, messages, couleurs, images des messages d'arrivée et de départ, MP : valeurs par défaut de `+welcome` |
 | Giveaways | `giveaways.*` | Couleurs, bouton, textes de l'embed, messages, gagnants, durées, rôles, salon, mention, MP : valeurs par défaut de `+gconfig` |
 | Commandes | `disabledCommands` | Désactive des commandes précises, par exemple `['wanted', 'say']` ; `about` ne peut pas être désactivée |
 | Commandes | `disabledCategories` | Désactive une catégorie entière, par exemple `['Fun']` ou `['Giveaway']` |
@@ -284,6 +287,7 @@ Les tableaux ci-dessous affichent les commandes sans préfixe.
 | `embed` | | Gérer les messages | Constructeur d'embed interactif : titre, description, couleur, image |
 | `sondage <question>` | `poll` | Gérer les messages | Sondage avec réactions 👍 🤷 👎 |
 | `say <texte>` | `parle`, `repete` | Administrateur | Fait parler le bot |
+| `welcome [option \| set \| reset \| test]` | `bienvenue`, `wconfig` | Gérer le serveur | Configure les messages de bienvenue et de départ |
 | `blacklist <membre>` | `bl` | Administrateur | Interdit à un membre d'utiliser le bot |
 | `unblacklist <membre>` | `unbl` | Administrateur | Retire un membre de la blacklist |
 
@@ -331,7 +335,7 @@ Sans nombre de gagnants, `+gstart` utilise le nombre par défaut (1, modifiable)
 Les commandes de gestion acceptent aussi le lien du message original :
 
 ```text
-+gend [https://discord.com/channels/ID_SERVEUR/ID_SALON/ID_MESSAGE](https://discord.com/channels/ID_SERVEUR/ID_SALON/ID_MESSAGE)
++gend https://discord.com/channels/ID_SERVEUR/ID_SALON/ID_MESSAGE
 ```
 
 ### ℹ️ Informations
@@ -631,6 +635,123 @@ Aucune base de données externe ni dépendance supplémentaire n'est nécessaire
 
 ---
 
+## 👋 Bienvenue et départ
+
+Le bot peut envoyer un message quand un membre rejoint ou quitte le serveur, et un MP au nouveau membre.
+
+### Mise en place rapide
+
+```text
++welcome set arrivee-salon #bienvenue
++welcome test
+```
+
+Les messages restent désactivés tant qu'aucun salon n'est défini. Le message de départ utilise le même salon que l'arrivée, sauf si `depart-salon` est défini.
+
+Par défaut :
+
+- **Arrivée** : embed vert « 👋 Bienvenue sur {server} ! » avec l'avatar du membre, le nombre de membres et une mention du membre au-dessus de l'embed, pour qu'il reçoive une notification.
+- **Départ** : embed rouge « 😢 Au revoir » avec le nom du membre et le nombre de membres restants.
+
+### Commande `+welcome`
+
+Nécessite la permission Gérer le serveur.
+
+| Commande | Effet |
+|---|---|
+| `+welcome` | Liste toutes les options, leur valeur actuelle et les alertes (salon manquant, permissions) |
+| `+welcome <option>` | Détail d'une option : valeur, variables, exemple |
+| `+welcome set <option> <valeur>` | Modifie une option |
+| `+welcome reset <option>` | Revient à la valeur de `config.js` |
+| `+welcome reset all` | Supprime tous les réglages faits avec `+welcome` |
+| `+welcome test` | Affiche le rendu avec ton profil, sans rien publier ni mentionner |
+
+Options disponibles :
+
+| Groupe | Options |
+|---|---|
+| 👋 Arrivée | `arrivee`, `arrivee-salon`, `arrivee-style`, `arrivee-mention`, `arrivee-titre`, `arrivee-message`, `arrivee-couleur`, `arrivee-miniature`, `arrivee-image` |
+| 😢 Départ | `depart`, `depart-salon`, `depart-style`, `depart-titre`, `depart-message`, `depart-couleur`, `depart-miniature`, `depart-image` |
+| ⚙️ Général | `footer`, `mp`, `ignorer-bots` |
+
+Exemples :
+
+```text
++welcome set arrivee-message Salut {user} ! Tu es le membre n°{memberCount} 🎉\nPasse dire bonjour !
++welcome set arrivee-image https://exemple.com/banniere.png
++welcome set depart-salon #logs
++welcome set depart-style texte
++welcome set mp Bienvenue sur {server} ! Lis le règlement avant de discuter.
++welcome set arrivee non
+```
+
+Formats des valeurs :
+
+- Oui/non : `oui` ou `non`. Salon : mention ou ID.
+- Style : `embed` (message encadré) ou `texte` (message simple).
+- Couleurs : `#RRGGBB`.
+- Miniature : `avatar` (avatar du membre), `serveur` (icône du serveur), une URL ou `aucun`.
+- Textes : les retours à la ligne sont conservés ; `\n` en ajoute un.
+- `aucun` vide une option : titre, footer, image, MP, salon de départ.
+
+Les réglages s'appliquent immédiatement, sans redémarrage.
+
+### Variables
+
+| Variable | Remplacée par |
+|---|---|
+| `{user}` | Mention du membre |
+| `{username}` | Nom d'utilisateur |
+| `{displayName}` | Nom affiché sur le serveur |
+| `{userId}` | ID du membre |
+| `{server}` | Nom du serveur |
+| `{memberCount}` | Nombre de membres |
+| `{createdAt}` | Âge du compte (« il y a 2 ans ») |
+| `{botName}`, `{prefix}` | Nom du bot, préfixe des commandes |
+
+> 💡 Pour le message de départ, préfère `{displayName}` ou `{username}` à `{user}` : la mention d'un membre qui a quitté le serveur peut s'afficher « @utilisateur inconnu ».
+
+### Dans `config.js`
+
+Le bloc `welcome` contient toutes les options commentées, qui servent de valeurs par défaut :
+
+```js
+welcome: {
+  ignoreBots: true,
+  footer: '{server} • {memberCount} membres',
+  join: {
+    enabled: true,
+    channelId: '',        // '' = aucun message
+    style: 'embed',       // 'embed' ou 'text'
+    mention: true,
+    title: '👋 Bienvenue sur {server} !',
+    message: 'Salut {user}, bienvenue sur **{server}** !\n...',
+    color: '#57F287',
+    thumbnail: 'avatar',  // 'avatar', 'server', '' ou une URL
+    image: '',
+  },
+  leave: {
+    enabled: true,
+    channelId: '',        // '' = même salon que l'arrivée
+    // mêmes options que join, sans mention
+  },
+  dmMessage: '',          // '' = pas de MP
+},
+```
+
+### Fonctionnement avec l'anti-raid
+
+- Pendant un lockdown anti-raid, aucun message d'arrivée ni de départ n'est envoyé, pour ne pas souhaiter la bienvenue aux comptes d'un raid.
+- Un compte expulsé ou banni par le filtre de comptes récents ne reçoit ni message de bienvenue ni message de départ.
+- La bienvenue fonctionne aussi quand l'anti-raid est désactivé.
+- Un membre banni ou expulsé par un modérateur déclenche le message de départ, comme un départ normal.
+
+### Permissions du bot
+
+Dans les salons d'arrivée et de départ, le bot doit pouvoir **voir le salon**, **envoyer des messages** et **intégrer des liens**. Sinon, `+welcome` affiche une alerte et la console indique `[WELCOME] ... non envoyé`.
+
+---
+
 ## 🚨 Anti-raid & anti-spam
 
 Configurable dans `antiRaid`. Mets `enabled: false` pour tout désactiver.
@@ -647,6 +768,7 @@ Points importants :
 - 🔁 Le lockdown mémorise l'état de chaque salon avant de le verrouiller. À la fin, chaque salon retrouve ses permissions d'origine. Un salon d'annonces en lecture seule le reste. Cet état est sauvegardé sur disque : `+unlock all` fonctionne même après un redémarrage.
 - 👮 Les membres avec Gérer les messages ou Administrateur sont ignorés par l'anti-spam et l'anti-mention.
 - 📣 Renseigne `channels.antiRaidLogs` pour recevoir les alertes dans un salon.
+- 👋 Pendant un lockdown, les messages de bienvenue et de départ sont suspendus.
 - Les messages sans texte, comme les images seules, ne comptent pas comme du spam.
 
 ---
@@ -663,7 +785,7 @@ Le bot stocke ses données dans le dossier `data/`, sous forme de fichiers JSON 
 | `ticketConfig.json` / `ticketCategory.json` | Message et catégorie de tickets par serveur |
 | `lockdown.json` | État des salons pendant un lockdown |
 | `giveaways.json` | Concours, participants, dates de fin, résultats et historique des gagnants |
-| `guildSettings.json` | Réglages des giveaways faits avec `+gconfig` |
+| `guildSettings.json` | Réglages faits avec `+gconfig` (giveaways) et `+welcome` (bienvenue / départ) |
 
 Ces fichiers sont ignorés par Git.
 
@@ -713,6 +835,7 @@ Utilitaires disponibles :
 - `utils/logger.js` : `modLog(...)` pour écrire dans le salon de logs.
 - `utils/db.js` : accès aux données persistantes.
 - `utils/giveaways.js` : sauvegarde des concours, gestion des participations, tirage, mise à jour des messages et reprise automatique. `getSettings(guildId)` renvoie les réglages des giveaways (`config.js` + `+gconfig`).
+- `utils/welcome.js` : construction et envoi des messages d'arrivée et de départ, MP au nouveau membre. `getSettings(guildId)` renvoie les réglages (`config.js` + `+welcome`).
 - `utils/guildSettings.js` : lecture et écriture des réglages faits par commande (`data/guildSettings.json`), réutilisable pour d'autres modules.
 
 Les commandes `gend`, `greroll` et `gcancel` utilisent la fonction `managementCommand()` du module giveaway pour partager les validations et la gestion des erreurs.
@@ -858,6 +981,21 @@ Vérifie que `mp-gagnants` est sur `oui` (`+gconfig mp-gagnants`). Les membres q
 </details>
 
 <details>
+<summary>Le message de bienvenue ou de départ ne s'affiche pas</summary>
+
+Tape `+welcome` : les alertes en haut indiquent le problème.
+
+- Aucun salon défini : `+welcome set arrivee-salon #salon`.
+- Message désactivé : `+welcome set arrivee oui` ou `+welcome set depart oui`.
+- Permissions : le bot doit pouvoir voir le salon, envoyer des messages et intégrer des liens.
+- Le membre est un bot et `ignorer-bots` est sur `oui`.
+- Un lockdown anti-raid est en cours, ou le compte a été expulsé par le filtre de comptes récents.
+
+Vérifie aussi que Server Members Intent est activé dans le Developer Portal.
+
+</details>
+
+<details>
 <summary>Le nouveau tirage ne trouve aucun gagnant</summary>
 
 `greroll` exclut tous les gagnants précédemment sélectionnés pour ce concours, ainsi que les bots, les membres ayant quitté le serveur et ceux qui ne remplissent plus les conditions de rôles.
@@ -883,7 +1021,7 @@ npm run check
 ├── .env.example              # Modèle du fichier de secrets
 ├── commands/
 │   ├── moderation/           # ban, kick, mute, warn, purge...
-│   ├── admin/                # lock, roles, embed, sondage, blacklist...
+│   ├── admin/                # lock, roles, embed, sondage, blacklist, welcome...
 │   ├── tickets/              # ticket, close, adduser...
 │   ├── giveaway/
 │   │   ├── start.js          # gstart : création d'un concours
@@ -893,15 +1031,18 @@ npm run check
 │   │   └── config.js         # gconfig : réglages des giveaways par commande
 │   ├── info/                 # help, ping, serverinfo...
 │   └── fun/                  # 8ball, couple, wanted, blague, pfc...
-├── events/                   # ready, messageCreate, interactionCreate, guildMemberAdd...
+├── events/                   # ready, messageCreate, interactionCreate...
+│   ├── guildMemberAdd.js     # Anti-raid et message de bienvenue
+│   └── guildMemberRemove.js  # Message de départ
 ├── utils/
 │   ├── giveaways.js          # Persistance, participations, tirage et reprise des concours
-│   ├── guildSettings.js      # Réglages faits par commande (+gconfig)
+│   ├── welcome.js            # Messages d'arrivée et de départ
+│   ├── guildSettings.js      # Réglages faits par commande (+gconfig, +welcome)
 │   └── ...                   # embed, db, logger, permissions, tickets, lockdown, credits...
 ├── scripts/check.js          # npm run check
 └── data/                     # Données générées, ignorées par Git
     ├── giveaways.json        # Concours, participants et résultats
-    ├── guildSettings.json    # Réglages faits avec +gconfig
+    ├── guildSettings.json    # Réglages faits avec +gconfig et +welcome
     └── ...                   # Avertissements, mutes, tickets, lockdown...
 ```
 
